@@ -534,8 +534,9 @@ def explorer_page(rel, view=None, notice=""):
     if target is None:
         return "<h1>Недопустимый путь</h1>"
     notice_html = (f'<div class="muted">{html.escape(notice)}</div>' if notice else "")
-    if view and os.path.isfile(target):
-        with open(target, "rb") as fh:
+    file_target = resolve_path(os.path.join(rel, view)) if view else None
+    if file_target and os.path.isfile(file_target):
+        with open(file_target, "rb") as fh:
             content = fh.read().decode("utf-8", "replace")
         return f"""<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <title>{html.escape(view)} — проводник</title><style>
