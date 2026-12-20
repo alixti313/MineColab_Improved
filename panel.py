@@ -83,8 +83,13 @@ def write_prop(key, value):
 
 
 def server_running():
-    proc = subprocess.run(["pgrep", "-c", "java"], capture_output=True, text=True)
-    return proc.stdout.strip() not in ("", "0")
+    # VS Code's Java language server also shows up as "java", so match the jar.
+    proc = subprocess.run(["pgrep", "-af", "java"], capture_output=True, text=True)
+    return any(
+        marker in line
+        for line in proc.stdout.splitlines()
+        for marker in ("purpur-", "paper-", "vanilla-", "server.jar")
+    )
 
 
 def rcon(command):
