@@ -9,18 +9,15 @@ PURPUR_BUILD="${PURPUR_BUILD:-latest}"
 JAR="$SERVER_DIR/purpur-${MC_VERSION}.jar"
 RAM="${SERVER_RAM:-4G}"
 PLAYITD_BIN="$PWD/playitd"
+JAVA_BIN="${JAVA_BIN:-$HOME/jdk25/bin/java}"
 
 mkdir -p "$SERVER_DIR"
-
 if [ ! -s "$JAR" ]; then
   echo "==> Downloading Purpur ${MC_VERSION} (build ${PURPUR_BUILD}) ..."
   curl -fsSL -o "$JAR" \
     "https://api.purpurmc.org/v2/purpur/${MC_VERSION}/${PURPUR_BUILD}/download"
 fi
-
-# Starting this script means you accept the Minecraft EULA: https://www.minecraft.net/en-us/eula
 [ -f "$SERVER_DIR/eula.txt" ] || printf 'eula=true\n' > "$SERVER_DIR/eula.txt"
-
 if [ ! -f "$SERVER_DIR/server.properties" ]; then
   cat > "$SERVER_DIR/server.properties" <<EOF
 server-port=25565
@@ -30,7 +27,6 @@ difficulty=normal
 max-players=20
 EOF
 fi
-
 if [ -n "${SECRET_KEY:-}" ]; then
   SECRET="$SECRET_KEY"
 elif [ -s "$PWD/secret.txt" ]; then
@@ -39,14 +35,12 @@ else
   echo "ERROR: no playit secret. Set Codespaces secret SECRET_KEY." >&2
   exit 1
 fi
-
 echo "==> Starting playit agent ..."
-"$PLAYITD_BIN" --secret="$SECRET" > "$SERVER_DIR/playit.log" 2>&1 &
+"$PLAYITD_BIN" --secret="$SECRET" --socket-path /tmp/playit.sock > "$SERVER_DIR/playit.log" 2>&1 &
 PLAYIT_PID=$!
-
 echo "==> Starting Purpur ${MC_VERSION} (-Xmx${RAM}) ..."
 cd "$SERVER_DIR"
-java -Xms${RAM} -Xmx${RAM} \
+"$JAVA_BIN" -Xms${RAM} -Xmx${RAM} \
   -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 \
   -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch \
   -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 \
@@ -57,7 +51,6 @@ java -Xms${RAM} -Xmx${RAM} \
   -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 \
   -jar "$JAR" nogui &
 MC_PID=$!
-
 trap 'kill "$PLAYIT_PID" "$MC_PID" 2>/dev/null || true' EXIT INT TERM
 echo "    playit log : $SERVER_DIR/playit.log"
 echo "    server log : $SERVER_DIR/logs/latest.log"

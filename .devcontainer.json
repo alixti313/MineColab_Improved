@@ -1,7 +1,6 @@
 {
   "name": "Purpur 26.2 + playit (Codespaces)",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
-  "features": { "ghcr.io/devcontainers/features/java:1": { "version": "21", "installGradle": false, "installMaven": false } },
   "postCreateCommand": "bash install.sh",
   "postStartCommand": "screen -S mc -X quit 2>/dev/null || true; screen -S mc -dm bash start.sh",
   "remoteUser": "vscode"
