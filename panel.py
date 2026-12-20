@@ -601,7 +601,7 @@ form{{display:inline-block;margin:6px 8px 6px 0}}
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
-        params = parse_qs(parsed.query)
+        params = parse_qs(parsed.query, keep_blank_values=True)
         if parsed.path in ("/files", "/explorer"):
             rel = params.get("path", ["server"])[0]
             view = params.get("view", [None])[0]
