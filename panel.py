@@ -131,7 +131,11 @@ def start_server():
 
 
 def stop_server():
-    subprocess.Popen("screen -S mc -X quit 2>/dev/null", shell=True)
+    core, version = read_config()
+    jar = f"{core}-{version}.jar"
+    rcon("save-all")  # best-effort graceful save
+    subprocess.run(["pkill", "-9", "-f", jar], capture_output=True)
+    subprocess.run(["bash", "-lc", "screen -S mc -X quit 2>/dev/null"], capture_output=True)
     for _ in range(60):
         if not server_running():
             break
