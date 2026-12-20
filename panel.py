@@ -30,6 +30,7 @@ PORT = 5000
 PUBLIC_ADDRESS = "stalling-forth.tun.ply.gg"
 HISTORY = []
 VERSION_CACHE = {}
+LAST_MESSAGE = ""
 
 
 # ---------- helpers ----------
@@ -429,9 +430,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Location", "/download?file=" + quote(name))
                 self.end_headers()
                 return
-        message = ""
+        global LAST_MESSAGE
         if "action" in params:
-            message = run_action(params)
+            LAST_MESSAGE = run_action(params)
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.end_headers()
+            return
+        message, LAST_MESSAGE = LAST_MESSAGE, ""
         body = render(message).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
