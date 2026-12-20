@@ -7,6 +7,8 @@ core & version switching, server create/delete, world backup/download.
 import html
 import json
 import os
+from email import policy
+from email.parser import BytesParser
 import shutil
 import socket
 import struct
@@ -421,6 +423,7 @@ background:#fff;transition:.2s;border-radius:50%}}
 .switch input:checked + .slider:before{{transform:translateX(26px)}}
 </style></head><body>
 <h1>Purpur / Minecraft — панель управления</h1>
+<div class="muted"><a href="/files?path=server" target="_blank" rel="noopener">📁 Открыть проводник файлов в новой вкладке</a></div>
 <div class="muted">Адрес для игроков: <b>{html.escape(PUBLIC_ADDRESS)}</b> ·
 ядро: <b>{html.escape(core)} {html.escape(version)}</b> · сервер: <b>{status}</b> ·
 online-mode: <b class="{'on' if online == 'true' else 'off'}">{html.escape(online)}</b> ·
@@ -485,10 +488,146 @@ online-mode: <b class="{'on' if online == 'true' else 'off'}">{html.escape(onlin
     return page
 
 
+# ---------- web file explorer ----------
+
+TEXT_EXT = (".txt", ".properties", ".yml", ".yaml", ".json", ".log", ".cfg",
+            ".conf", ".sh", ".py", ".toml", ".md", ".ini", ".gitignore")
+
+
+def resolve_path(rel):
+    base = os.path.realpath(ROOT)
+    target = os.path.realpath(os.path.join(base, rel or ""))
+    if target != base and not target.startswith(base + os.sep):
+        return None
+    return target
+
+
+def human_size(num):
+    for unit in ("Б", "КБ", "МБ", "ГБ"):
+        if num < 1024 or unit == "ГБ":
+            return f"{num:.0f} {unit}" if unit == "Б" else f"{num:.1f} {unit}"
+        num /= 1024
+    return str(num)
+
+
+def parse_multipart(content_type, body):
+    fields = {}
+    message = BytesParser(policy=policy.default).parsebytes(
+        b"MIME-Version: 1.0\r\nContent-Type: " + content_type.encode() + b"\r\n\r\n" + body
+    )
+    for part in message.iter_parts():
+        name = part.get_param("name", header="content-disposition")
+        if not name:
+            continue
+        filename = part.get_filename()
+        data = part.get_payload(decode=True) or b""
+        fields.setdefault(name, []).append((filename, data))
+    return fields
+
+
+def first(fields, name, default=""):
+    return fields.get(name, [(None, default.encode())])[0][1].decode("utf-8", "replace")
+
+
+def explorer_page(rel, view=None, notice=""):
+    target = resolve_path(rel)
+    if target is None:
+        return "<h1>Недопустимый путь</h1>"
+    notice_html = (f'<div class="muted">{html.escape(notice)}</div>' if notice else "")
+    if view and os.path.isfile(target):
+        with open(target, "rb") as fh:
+            content = fh.read().decode("utf-8", "replace")
+        return f"""<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<title>{html.escape(view)} — проводник</title><style>
+body{{font:14px system-ui;background:#14181f;color:#e6e6e6;margin:0;padding:20px}}
+textarea{{width:100%;height:65vh;background:#1e2430;color:#e6e6e6;border:1px solid #3a4457;
+border-radius:6px;padding:10px;font:13px monospace;box-sizing:border-box}}
+button,a{{font:14px;padding:7px 12px;border-radius:6px;background:#2f6fed;color:#fff;
+border:0;cursor:pointer;text-decoration:none}} a{{background:#3a4457}}
+</style></head><body>
+<h2>Редактирование: {html.escape(view)}</h2>
+<a href="/files?path={quote(rel)}">← Назад к папке</a> {notice_html}
+<form method="post" action="/files/save" style="margin:12px 0">
+<input type="hidden" name="path" value="{html.escape(rel)}">
+<input type="hidden" name="name" value="{html.escape(view)}">
+<textarea name="content">{html.escape(content)}</textarea><br>
+<button type="submit">💾 Сохранить</button></form></body></html>"""
+    if not os.path.isdir(target):
+        return "<h1>Папка не найдена</h1>"
+    entries = []
+    for name in sorted(os.listdir(target)):
+        full = os.path.join(target, name)
+        is_dir = os.path.isdir(full)
+        child = os.path.join(rel, name).replace("\\", "/")
+        href = f"/files?path={quote(child)}" if is_dir else f"/files?path={quote(rel)}&view={quote(name)}"
+        size = human_size(os.path.getsize(full)) if os.path.isfile(full) else "—"
+        icon = "📁" if is_dir else ("📝" if name.lower().endswith(TEXT_EXT) else "📦")
+        entries.append(
+            f'<tr><td>{icon} <a href="{href}">{html.escape(name)}</a></td>'
+            f'<td class="muted">{size}</td><td>'
+            f'<a href="/files/raw?path={quote(child)}">⬇</a> '
+            f'<form style="display:inline" method="post" action="/files/delete" '
+            f'onsubmit="return confirm(\'Удалить {html.escape(name)}?\')">'
+            f'<input type="hidden" name="path" value="{html.escape(rel)}">'
+            f'<input type="hidden" name="name" value="{html.escape(name)}">'
+            f'<button class="warn" type="submit">✕</button></form></td></tr>'
+        )
+    parent = os.path.dirname(rel).replace("\\", "/")
+    return f"""<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<title>Проводник сервера</title><style>
+body{{font:14px system-ui;background:#14181f;color:#e6e6e6;margin:0;padding:20px}}
+a{{color:#7fd1ff;text-decoration:none}} table{{border-collapse:collapse;width:100%;max-width:1000px}}
+td{{padding:6px 8px;border-bottom:1px solid #2d3543}} .muted{{color:#99a3b3;font-size:12px}}
+button,a.btn{{font:13px;padding:5px 10px;border:0;border-radius:6px;background:#2f6fed;color:#fff;cursor:pointer}}
+a.btn{{background:#3a4457;display:inline-block}} button.warn{{background:#8b3030}}
+input{{font:14px;padding:6px;background:#252c3a;color:#e6e6e6;border:1px solid #3a4457;border-radius:6px}}
+form{{display:inline-block;margin:6px 8px 6px 0}}
+</style></head><body>
+<h2>📁 Проводник сервера</h2>
+<a class="btn" href="/">← Панель управления</a>
+<a class="btn" href="/files?path={quote(parent)}">↑ Вверх</a>
+<div class="muted">Путь: /{html.escape(rel)}</div>{notice_html}
+<form method="post" action="/files/upload" enctype="multipart/form-data">
+<input type="hidden" name="path" value="{html.escape(rel)}">
+<input type="file" name="file" multiple><button type="submit">⬆ Загрузить</button></form>
+<form method="post" action="/files/mkdir">
+<input type="hidden" name="path" value="{html.escape(rel)}">
+<input name="name" placeholder="Имя папки"><button type="submit">＋ Папка</button></form>
+<table>{''.join(entries) or '<tr><td>Папка пуста</td></tr>'}</table>
+</body></html>"""
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         params = parse_qs(parsed.query)
+        if parsed.path in ("/files", "/explorer"):
+            rel = params.get("path", ["server"])[0]
+            view = params.get("view", [None])[0]
+            notice = params.get("msg", [""])[0]
+            body = explorer_page(rel, view, notice).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if parsed.path == "/files/raw":
+            rel = params.get("path", [""])[0]
+            target = resolve_path(rel)
+            if target and os.path.isfile(target):
+                with open(target, "rb") as fh:
+                    body = fh.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Disposition",
+                                 f'attachment; filename="{html.escape(os.path.basename(target))}"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.send_error(404, "file not found")
+            return
         if parsed.path == "/download":
             name = params.get("file", [""])[0]
             path = os.path.join(BACKUP_DIR, os.path.basename(name))
@@ -527,6 +666,50 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length)
+            fields = parse_multipart(self.headers.get("Content-Type", ""), body)
+            rel = first(fields, "path", "server")
+            target = resolve_path(rel)
+            notice = "Готово"
+            if parsed.path == "/files/upload" and target and os.path.isdir(target):
+                count = 0
+                for filename, data in fields.get("file", []):
+                    if not filename:
+                        continue
+                    safe = os.path.basename(filename)
+                    with open(os.path.join(target, safe), "wb") as fh:
+                        fh.write(data)
+                    count += 1
+                notice = f"Загружено файлов: {count}"
+            elif parsed.path == "/files/mkdir" and target and os.path.isdir(target):
+                name = os.path.basename(first(fields, "name"))
+                if name:
+                    os.makedirs(os.path.join(target, name), exist_ok=True)
+                    notice = f"Папка создана: {name}"
+            elif parsed.path == "/files/save" and target:
+                child = resolve_path(os.path.join(rel, os.path.basename(first(fields, "name"))))
+                if child and os.path.isfile(child):
+                    with open(child, "w", encoding="utf-8") as fh:
+                        fh.write(first(fields, "content"))
+                    notice = "Файл сохранён"
+            elif parsed.path == "/files/delete" and target and os.path.isdir(target):
+                child = resolve_path(os.path.join(rel, os.path.basename(first(fields, "name"))))
+                if child and child != ROOT and os.path.isfile(child):
+                    os.remove(child)
+                    notice = "Файл удалён"
+                elif child and child != ROOT and os.path.isdir(child):
+                    shutil.rmtree(child)
+                    notice = "Папка удалена"
+        except Exception as exc:  # noqa: BLE001
+            notice = f"Ошибка: {exc}"
+        self.send_response(302)
+        self.send_header("Location", "/files?path=" + quote(rel) + "&msg=" + quote(notice))
+        self.end_headers()
 
     def log_message(self, fmt, *args):
         pass
