@@ -12,6 +12,7 @@ import socket
 import struct
 import subprocess
 import sys
+import time
 import urllib.request
 import zipfile
 from datetime import datetime
@@ -121,6 +122,10 @@ def start_server():
 
 def stop_server():
     subprocess.Popen("screen -S mc -X quit 2>/dev/null", shell=True)
+    for _ in range(60):
+        if not server_running():
+            break
+        time.sleep(0.25)
     return "Сервер остановлен"
 
 
