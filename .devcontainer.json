@@ -1,7 +1,8 @@
 {
-  "name": "Purpur 26.2 + playit (Codespaces)",
+  "name": "Purpur 26.2 + playit + web panel (Codespaces)",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "postCreateCommand": "bash install.sh",
-  "postStartCommand": "screen -S mc -X quit 2>/dev/null || true; screen -S mc -dm bash start.sh",
-  "remoteUser": "vscode"
+  "postStartCommand": "screen -S mc -X quit 2>/dev/null || true; screen -S mc -dm bash start.sh; screen -S panel -X quit 2>/dev/null || true; screen -S panel -dm python3 panel.py",
+  "remoteUser": "vscode",
+  "forwardPorts": [5000]
 }

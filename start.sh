@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Runs Purpur 26.2 + playitd inside a GitHub Codespace.
 set -euo pipefail
 cd "$(dirname "$0")"
-
 SERVER_DIR="$PWD/server"
 MC_VERSION="${MC_VERSION:-26.2}"
 PURPUR_BUILD="${PURPUR_BUILD:-latest}"
@@ -10,10 +8,8 @@ JAR="$SERVER_DIR/purpur-${MC_VERSION}.jar"
 RAM="${SERVER_RAM:-4G}"
 PLAYITD_BIN="$PWD/playitd"
 JAVA_BIN="${JAVA_BIN:-$HOME/jdk25/bin/java}"
-
 mkdir -p "$SERVER_DIR"
 if [ ! -s "$JAR" ]; then
-  echo "==> Downloading Purpur ${MC_VERSION} (build ${PURPUR_BUILD}) ..."
   curl -fsSL -o "$JAR" \
     "https://api.purpurmc.org/v2/purpur/${MC_VERSION}/${PURPUR_BUILD}/download"
 fi
@@ -27,18 +23,16 @@ difficulty=normal
 max-players=20
 EOF
 fi
-if [ -n "${SECRET_KEY:-}" ]; then
-  SECRET="$SECRET_KEY"
-elif [ -s "$PWD/secret.txt" ]; then
-  SECRET="$(tr -d '\r\n' < "$PWD/secret.txt")"
-else
-  echo "ERROR: no playit secret. Set Codespaces secret SECRET_KEY." >&2
-  exit 1
-fi
-echo "==> Starting playit agent ..."
+sed -i 's/^enable-rcon=.*/enable-rcon=true/' "$SERVER_DIR/server.properties"
+grep -q '^rcon.password=.\+' "$SERVER_DIR/server.properties" || printf 'rcon.password=mcpanel2026\n' >> "$SERVER_DIR/server.properties"
+grep -q '^rcon.port=' "$SERVER_DIR/server.properties" || printf 'rcon.port=25575\n' >> "$SERVER_DIR/server.properties"
+if [ -n "${SECRET_KEY:-}" ]; then SECRET="$SECRET_KEY"
+elif [ -s "$PWD/secret.txt" ]; then SECRET="$(tr -d '\r\n' < "$PWD/secret.txt")"
+else echo "ERROR: no playit secret" >&2; exit 1; fi
+echo "==> Starting playit agent"
 "$PLAYITD_BIN" --secret="$SECRET" --socket-path /tmp/playit.sock > "$SERVER_DIR/playit.log" 2>&1 &
 PLAYIT_PID=$!
-echo "==> Starting Purpur ${MC_VERSION} (-Xmx${RAM}) ..."
+echo "==> Starting Purpur ${MC_VERSION}"
 cd "$SERVER_DIR"
 "$JAVA_BIN" -Xms${RAM} -Xmx${RAM} \
   -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 \
@@ -52,6 +46,4 @@ cd "$SERVER_DIR"
   -jar "$JAR" nogui &
 MC_PID=$!
 trap 'kill "$PLAYIT_PID" "$MC_PID" 2>/dev/null || true' EXIT INT TERM
-echo "    playit log : $SERVER_DIR/playit.log"
-echo "    server log : $SERVER_DIR/logs/latest.log"
 wait -n "$PLAYIT_PID" "$MC_PID"

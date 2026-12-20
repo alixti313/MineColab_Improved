@@ -174,6 +174,7 @@ button{{background:#2f6fed;cursor:pointer;border-color:#2f6fed}} pre{{white-spac
 </div></div>
 <div class="card"><h3>Последние строки лога</h3><pre>{html.escape(log_tail())}</pre></div>
 </body></html>"""
+    return page
 
 
 class Handler(BaseHTTPRequestHandler):
