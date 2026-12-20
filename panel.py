@@ -1,23 +1,53 @@
 #!/usr/bin/env python3
-"""Minimal web control panel for the Purpur server inside GitHub Codespaces.
+"""Web control panel for a Minecraft server inside GitHub Codespaces.
 
-Pure standard library. Sends commands over RCON and edits server.properties.
-Run:  python3 panel.py     (then open the Codespaces forwarded port 5000)
+Pure standard library. Features: RCON console, online-mode toggle, start/stop,
+core & version switching, server create/delete, world backup/download.
 """
 import html
+import json
 import os
+import shutil
 import socket
 import struct
 import subprocess
+import sys
+import urllib.request
+import zipfile
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SERVER_DIR = os.path.join(ROOT, "server")
+BACKUP_DIR = os.path.join(ROOT, "backups")
+CORE_FILE = os.path.join(SERVER_DIR, "core.txt")
+VERSION_FILE = os.path.join(SERVER_DIR, "version.txt")
 PROPS = os.path.join(SERVER_DIR, "server.properties")
 LOG = os.path.join(SERVER_DIR, "logs", "latest.log")
 PORT = 5000
 PUBLIC_ADDRESS = "stalling-forth.tun.ply.gg"
+HISTORY = []
+VERSION_CACHE = {}
+
+
+# ---------- helpers ----------
+
+def get_json(url, timeout=15):
+    with urllib.request.urlopen(url, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def read_config():
+    core = open(CORE_FILE).read().strip() if os.path.exists(CORE_FILE) else "purpur"
+    version = open(VERSION_FILE).read().strip() if os.path.exists(VERSION_FILE) else "26.2"
+    return core, version
+
+
+def write_text(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text.strip() + "\n")
 
 
 def read_props():
@@ -34,19 +64,21 @@ def read_props():
 
 def write_prop(key, value):
     lines = []
-    found = False
     if os.path.exists(PROPS):
         with open(PROPS, encoding="utf-8", errors="replace") as fh:
             lines = fh.read().splitlines()
     for i, line in enumerate(lines):
         if line.strip().startswith(key + "="):
             lines[i] = f"{key}={value}"
-            found = True
             break
-    if not found:
+    else:
         lines.append(f"{key}={value}")
-    with open(PROPS, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
+    write_text(PROPS, "\n".join(lines))
+
+
+def server_running():
+    proc = subprocess.run(["pgrep", "-c", "java"], capture_output=True, text=True)
+    return proc.stdout.strip() not in ("", "0")
 
 
 def rcon(command):
@@ -69,18 +101,22 @@ def rcon(command):
         sock.close()
         if len(data) >= 12:
             length = struct.unpack("<i", data[:4])[0]
-            return data[8:4 + length].rstrip(b"\0").decode(errors="replace") or "OK"
-        return "OK"
-    except Exception as exc:  # noqa: BLE001 - panel must never crash on bad input
-        return f"Ошибка RCON: {exc}"
+            answer = data[8:4 + length].rstrip(b"\0").decode(errors="replace")
+            result = answer or "OK"
+        else:
+            result = "OK"
+    except Exception as exc:  # noqa: BLE001 - panel must survive bad input
+        result = f"Ошибка RCON: {exc}"
+    HISTORY.append((command, result))
+    del HISTORY[:-30]
+    return result
 
 
-def restart_server():
-    subprocess.Popen(
-        "screen -S mc -X quit 2>/dev/null; screen -S mc -dm bash start.sh",
-        shell=True,
-    )
-    return "Сервер перезапускается…"
+def start_server():
+    if server_running():
+        return "Сервер уже запущен"
+    subprocess.Popen("screen -S mc -dm bash start.sh", shell=True)
+    return "Сервер запускается…"
 
 
 def stop_server():
@@ -88,17 +124,163 @@ def stop_server():
     return "Сервер остановлен"
 
 
-def log_tail(count=14):
+def restart_server():
+    stop_server()
+    return start_server()
+
+
+# ---------- core / version management ----------
+
+def versions_for(core):
+    if core in VERSION_CACHE:
+        return VERSION_CACHE[core]
+    try:
+        if core == "purpur":
+            values = get_json("https://api.purpurmc.org/v2/purpur").get("versions", [])
+            values = values[-30:]
+        elif core == "paper":
+            values = get_json("https://api.papermc.io/v2/projects/paper").get("versions", [])
+            values = values[-30:]
+        elif core == "vanilla":
+            manifest = get_json("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+            values = [v["id"] for v in manifest["versions"] if v["type"] == "release"][:30]
+        else:
+            values = []
+    except Exception:
+        values = []
+    current = read_config()[1]
+    if current not in values:
+        values.insert(0, current)
+    VERSION_CACHE[core] = values
+    return values
+
+
+def jar_url(core, version):
+    if core == "purpur":
+        return f"https://api.purpurmc.org/v2/purpur/{version}/latest/download"
+    if core == "paper":
+        build = get_json(
+            f"https://api.papermc.io/v2/projects/paper/versions/{version}/builds/latest"
+        )["build"]
+        return (f"https://api.papermc.io/v2/projects/paper/versions/{version}/builds/"
+                f"{build}/downloads/paper-{version}-{build}.jar")
+    if core == "vanilla":
+        manifest = get_json("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+        entry = next(v for v in manifest["versions"] if v["id"] == version)
+        return get_json(entry["url"])["downloads"]["server"]["url"]
+    raise ValueError(f"Неизвестное ядро: {core}")
+
+
+def ensure_defaults():
+    if not os.path.exists(os.path.join(SERVER_DIR, "eula.txt")):
+        write_text(os.path.join(SERVER_DIR, "eula.txt"), "eula=true")
+    if not os.path.exists(PROPS):
+        core, version = read_config()
+        write_text(PROPS, "\n".join([
+            "server-port=25565", "online-mode=true",
+            f"motd={core} {version} on Codespaces",
+            "difficulty=normal", "max-players=20",
+        ]))
+    write_prop("enable-rcon", "true")
+    props = read_props()
+    if not props.get("rcon.password"):
+        write_prop("rcon.password", "mcpanel2026")
+    if not props.get("rcon.port"):
+        write_prop("rcon.port", "25575")
+
+
+def prepare(core=None, version=None):
+    old_core, old_version = read_config()
+    core = core or old_core
+    version = version or old_version
+    os.makedirs(SERVER_DIR, exist_ok=True)
+    write_text(CORE_FILE, core)
+    write_text(VERSION_FILE, version)
+    jar = os.path.join(SERVER_DIR, f"{core}-{version}.jar")
+    if not os.path.exists(jar) or os.path.getsize(jar) < 1000:
+        url = jar_url(core, version)
+        with urllib.request.urlopen(url, timeout=180) as response, open(jar, "wb") as out:
+            shutil.copyfileobj(response, out)
+    ensure_defaults()
+    return jar
+
+
+def create_server(core, version):
+    stop_server()
+    if os.path.isdir(SERVER_DIR):
+        shutil.rmtree(SERVER_DIR)
+    os.makedirs(SERVER_DIR, exist_ok=True)
+    jar = prepare(core, version)
+    start_server()
+    return f"Сервер создан: {core} {version} ({os.path.basename(jar)})"
+
+
+def delete_server():
+    stop_server()
+    if os.path.isdir(SERVER_DIR):
+        shutil.rmtree(SERVER_DIR)
+    return "Сервер и мир удалены"
+
+
+# ---------- backups ----------
+
+def make_backup(kind):
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    target = SERVER_DIR if kind == "all" else os.path.join(SERVER_DIR, "world")
+    if not os.path.exists(target):
+        return None
+    name = f"{kind}-{datetime.now().strftime('%Y%m%d-%H%M%S')}.zip"
+    path = os.path.join(BACKUP_DIR, name)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for root, _dirs, files in os.walk(target):
+            for filename in files:
+                full = os.path.join(root, filename)
+                archive.write(full, os.path.relpath(full, SERVER_DIR))
+    return name
+
+
+def list_backups():
+    if not os.path.isdir(BACKUP_DIR):
+        return []
+    files = sorted((f for f in os.listdir(BACKUP_DIR) if f.endswith(".zip")), reverse=True)
+    return [(f, os.path.getsize(os.path.join(BACKUP_DIR, f))) for f in files[:8]]
+
+
+def log_tail(count=12):
     if not os.path.exists(LOG):
         return "лог пока пуст"
     with open(LOG, encoding="utf-8", errors="replace") as fh:
-        lines = fh.read().splitlines()
-    return "\n".join(lines[-count:]) or "лог пока пуст"
+        return "\n".join(fh.read().splitlines()[-count:]) or "лог пока пуст"
 
+
+# ---------- actions ----------
 
 def run_action(params):
     action = params.get("action", [""])[0]
     value = params.get("value", [""])[0].strip()
+
+    if action == "start":
+        return start_server()
+    if action == "stop":
+        return stop_server()
+    if action == "restart":
+        return restart_server()
+    if action == "online":
+        write_prop("online-mode", "true" if value == "true" else "false")
+        return restart_server()
+    if action in ("maxplayers", "motd", "spawn-protection") and value:
+        write_prop(action, value[:120])
+        return restart_server()
+    if action == "create":
+        core = params.get("core", ["purpur"])[0]
+        version = params.get("version", ["26.2"])[0]
+        return create_server(core, version)
+    if action == "delete":
+        return delete_server()
+    if action in ("backup", "backup_world"):
+        name = make_backup("all" if action == "backup" else "world")
+        return (f"Бекап готов: {name} — [скачать](/download?file={quote(name)})"
+                if name else "Нечего бэкапить — папка server отсутствует")
     if action == "gamemode" and value in ("survival", "creative", "adventure", "spectator"):
         return rcon(f"gamemode {value} @a")
     if action == "difficulty" and value in ("peaceful", "easy", "normal", "hard"):
@@ -107,72 +289,110 @@ def run_action(params):
         return rcon(f"time set {value}")
     if action == "weather" and value in ("clear", "rain", "thunder"):
         return rcon(f"weather {value}")
-    if action == "say" and value:
-        return rcon("say " + value[:200])
-    if action == "whitelist" and value:
-        return rcon("whitelist add " + value.split()[0])
-    if action == "command" and value:
-        return rcon(value)
     if action == "list":
         return rcon("list")
     if action == "save":
         return rcon("save-all")
-    if action in ("maxplayers", "motd", "spawn-protection") and value:
-        write_prop(action, value[:120])
-        return restart_server()
-    if action == "restart":
-        return restart_server()
-    if action == "stop":
-        return stop_server()
+    if action == "say" and value:
+        return rcon("say " + value[:200])
+    if action == "whitelist" and value:
+        return rcon("whitelist add " + value.split()[0])
+    if action in ("command", "console") and value:
+        return rcon(value)
     return ""
+
+
+# ---------- HTML ----------
+
+def options(values, current):
+    return "".join(
+        f'<option value="{html.escape(v)}"{" selected" if v == current else ""}>'
+        f"{html.escape(v)}</option>" for v in values
+    )
 
 
 def render(message=""):
     props = read_props()
-    proc = subprocess.run(["pgrep", "-c", "java"], capture_output=True, text=True)
-    running = proc.stdout.strip() not in ("", "0")
-    status = "🟢 онлайн" if running else "🔴 выключен"
-    options = lambda vals, current: "".join(
-        f'<option value="{v}"{" selected" if v == current else ""}>{v}</option>' for v in vals
-    )
+    core, version = read_config()
+    online = props.get("online-mode", "true")
+    status = "🟢 онлайн" if server_running() else "🔴 выключен"
+    console_html = "\n".join(
+        f'<b>&gt; {html.escape(cmd)}</b>\n{html.escape(answer)}' for cmd, answer in HISTORY
+    ) or "(команд пока не было)"
+    backups = "".join(
+        f'<li><a href="/download?file={quote(name)}">{html.escape(name)}</a> '
+        f'({size // 1024 // 1024} MB)</li>' for name, size in list_backups()
+    ) or "<li>бекапов нет</li>"
+    result = (f'<div class="card"><b>Результат:</b> <pre>{html.escape(message)}</pre></div>'
+              if message else "")
     page = f"""<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Управление сервером</title><style>
 body{{font:14px system-ui;background:#14181f;color:#e6e6e6;margin:0;padding:24px}}
-h1{{margin:0 0 4px}} .card{{background:#1e2430;border:1px solid #2d3543;border-radius:10px;padding:16px;margin:14px 0;max-width:900px}}
-a{{color:#7fd1ff}} input,select,button{{font:14px;padding:7px 10px;border-radius:6px;border:1px solid #3a4457;background:#252c3a;color:#e6e6e6}}
-button{{background:#2f6fed;cursor:pointer;border-color:#2f6fed}} pre{{white-space:pre-wrap;word-break:break-word;color:#9fd5a0;font-size:12px}}
-.row{{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}} .muted{{color:#99a3b3}}
+h1{{margin:0 0 4px}} h3{{margin:0 0 10px}} .card{{background:#1e2430;border:1px solid #2d3543;
+border-radius:10px;padding:16px;margin:14px 0;max-width:950px}}
+a{{color:#7fd1ff}} input,select,button,textarea{{font:14px;padding:7px 10px;border-radius:6px;
+border:1px solid #3a4457;background:#252c3a;color:#e6e6e6}}
+button{{background:#2f6fed;cursor:pointer;border-color:#2f6fed}}
+button.warn{{background:#8b3030;border-color:#8b3030}} pre{{white-space:pre-wrap;word-break:break-word;
+color:#9fd5a0;font-size:12px;max-height:340px;overflow:auto}}
+.row{{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}}
+.muted{{color:#99a3b3}} .on{{color:#7ee787}} .off{{color:#ff7b72}}
 </style></head><body>
-<h1>Purpur 26.2 — панель управления</h1><div class="muted">Адрес для игроков: <b>{html.escape(PUBLIC_ADDRESS)}</b> · Сервер: <b>{status}</b></div>
-{message}
+<h1>Purpur / Minecraft — панель управления</h1>
+<div class="muted">Адрес для игроков: <b>{html.escape(PUBLIC_ADDRESS)}</b> ·
+ядро: <b>{html.escape(core)} {html.escape(version)}</b> · сервер: <b>{status}</b> ·
+online-mode: <b class="{'on' if online == 'true' else 'off'}">{html.escape(online)}</b></div>
+{result}
+<div class="card"><h3>Питание</h3><div class="row">
+<form method="get"><input type="hidden" name="action" value="start"><button>▶ Старт</button></form>
+<form method="get"><input type="hidden" name="action" value="restart"><button>⟳ Перезапуск</button></form>
+<form method="get"><input type="hidden" name="action" value="stop"><button class="warn">■ Стоп</button></form>
+</div></div>
+<div class="card"><h3>Режим пиратки (online-mode)</h3>
+<form class="row" method="get"><input type="hidden" name="action" value="online">
+<input type="hidden" name="value" value="{'true' if online == 'false' else 'false'}">
+<button>{'✅ Включить проверку лицензии' if online == 'false' else '⚠ Включить пиратку (без лицензии)'}</button>
+</form><div class="muted">Изменение перезапускает сервер. При online-mode=false игроки без лицензии смогут зайти под любым ником.</div></div>
+<div class="card"><h3>Создание / удаление сервера</h3>
+<form class="row" method="get"><input type="hidden" name="action" value="create">
+<select name="core">{options(['purpur', 'paper', 'vanilla'], core)}</select>
+<select name="version">{options(versions_for(core), version)}</select>
+<button onclick="return confirm('Создать новый сервер? Текущий мир будет удалён!')">Создать сервер</button></form>
+<form class="row" method="get"><input type="hidden" name="action" value="delete">
+<button class="warn" onclick="return confirm('Удалить сервер и мир безвозвратно?')">Удалить сервер</button></form>
+</div>
 <div class="card"><h3>Игроки / мир</h3>
 <form class="row" method="get"><input type="hidden" name="action" value="list"><button>Список игроков онлайн</button></form>
 <form class="row" method="get"><input type="hidden" name="action" value="gamemode">
 <select name="value">{options(['survival','creative','adventure','spectator'], props.get('gamemode','survival'))}</select>
-<button>Сменить режим всем</button></form>
+<button>Режим игры всем</button></form>
 <form class="row" method="get"><input type="hidden" name="action" value="difficulty">
 <select name="value">{options(['peaceful','easy','normal','hard'], props.get('difficulty','normal'))}</select>
 <button>Сложность</button></form>
-<div class="row"><form method="get"><input type="hidden" name="action" value="time"><select name="value"><option>day</option><option>night</option><option>noon</option><option>midnight</option></select><button>Время</button></form>
-<form method="get"><input type="hidden" name="action" value="weather"><select name="value"><option>clear</option><option>rain</option><option>thunder</option></select><button>Погода</button></form></div>
-</div>
-<div class="card"><h3>Настройки (нужен перезапуск)</h3>
+<div class="row">
+<form method="get"><input type="hidden" name="action" value="time"><select name="value">{options(['day','night','noon','midnight'],'day')}</select><button>Время</button></form>
+<form method="get"><input type="hidden" name="action" value="weather"><select name="value">{options(['clear','rain','thunder'],'clear')}</select><button>Погода</button></form>
+<form method="get"><input type="hidden" name="action" value="save"><button>Сохранить мир</button></form>
+</div></div>
+<div class="card"><h3>Настройки (перезапуск)</h3>
 <form class="row" method="get"><input type="hidden" name="action" value="maxplayers">
 <label>Макс. игроков <input name="value" type="number" min="1" max="200" value="{html.escape(props.get('max-players','20'))}"></label><button>Применить</button></form>
 <form class="row" method="get"><input type="hidden" name="action" value="motd">
-<label>MOTD <input name="value" value="{html.escape(props.get('motd',''))}" size="44"></label><button>Применить</button></form>
+<label>MOTD <input name="value" value="{html.escape(props.get('motd',''))}" size="40"></label><button>Применить</button></form>
+<form class="row" method="get"><input type="hidden" name="action" value="whitelist">
+<input name="value" placeholder="Ник игрока"><button>В whitelist</button></form>
 </div>
-<div class="card"><h3>Сообщения / whitelist</h3>
-<form class="row" method="get"><input type="hidden" name="action" value="say"><input name="value" placeholder="Сообщение в чат" size="40"><button>Отправить</button></form>
-<form class="row" method="get"><input type="hidden" name="action" value="whitelist"><input name="value" placeholder="Ник игрока"><button>В whitelist</button></form>
-<form class="row" method="get"><input type="hidden" name="action" value="command"><input name="value" placeholder="/команда (без слеша)" size="40"><button>Выполнить</button></form>
-</div>
-<div class="card"><h3>Управление</h3><div class="row">
-<form method="get"><input type="hidden" name="action" value="save"><button>Сохранить мир</button></form>
-<form method="get"><input type="hidden" name="action" value="restart"><button>Перезапустить</button></form>
-<form method="get"><input type="hidden" name="action" value="stop"><button>Остановить</button></form>
-</div></div>
-<div class="card"><h3>Последние строки лога</h3><pre>{html.escape(log_tail())}</pre></div>
+<div class="card"><h3>Бекапы и скачивание мира</h3><div class="row">
+<form method="get"><input type="hidden" name="action" value="backup_world"><button>Бекап мира (zip)</button></form>
+<form method="get"><input type="hidden" name="action" value="backup"><button>Бекап всего сервера</button></form>
+<a href="/?action=download_world"><button>Скачать мир сейчас</button></a>
+</div><ul>{backups}</ul></div>
+<div class="card"><h3>Консоль (RCON)</h3>
+<form class="row" method="get"><input type="hidden" name="action" value="console">
+<input name="value" placeholder="Команда без слеша, например: list" size="50"><button>Отправить</button></form>
+<pre>{console_html}</pre></div>
+<div class="card"><h3>Лог сервера</h3><pre>{html.escape(log_tail())}</pre></div>
 </body></html>"""
     return page
 
@@ -181,11 +401,32 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         params = parse_qs(parsed.query)
+        if parsed.path == "/download":
+            name = params.get("file", [""])[0]
+            path = os.path.join(BACKUP_DIR, os.path.basename(name))
+            if name and os.path.basename(name) == name and os.path.isfile(path):
+                with open(path, "rb") as fh:
+                    body = fh.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition",
+                                 f'attachment; filename="{html.escape(name)}"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.send_error(404, "backup not found")
+            return
+        if params.get("action", [""])[0] == "download_world":
+            name = make_backup("world")
+            if name:
+                self.send_response(302)
+                self.send_header("Location", "/download?file=" + quote(name))
+                self.end_headers()
+                return
         message = ""
         if "action" in params:
-            result = run_action(params)
-            if result:
-                message = f'<div class="card"><b>Результат:</b> <pre>{html.escape(result)}</pre></div>'
+            message = run_action(params)
         body = render(message).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -198,4 +439,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    if "--prepare" in sys.argv:
+        prepared = prepare()
+        print("Prepared:", prepared)
+    else:
+        ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
