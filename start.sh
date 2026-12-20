@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 SERVER_DIR="$PWD/server"
 PLAYITD_BIN="$PWD/playitd"
 JAVA_BIN="${JAVA_BIN:-$HOME/jdk25/bin/java}"   # Minecraft 26.1+ needs Java 25+
-RAM="${SERVER_RAM:-4G}"
+RAM="${SERVER_RAM:-$(cat "$SERVER_DIR/ram.txt" 2>/dev/null || echo 4G)}"
 
 mkdir -p "$SERVER_DIR"
 

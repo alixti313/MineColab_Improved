@@ -24,6 +24,7 @@ SERVER_DIR = os.path.join(ROOT, "server")
 BACKUP_DIR = os.path.join(ROOT, "backups")
 CORE_FILE = os.path.join(SERVER_DIR, "core.txt")
 VERSION_FILE = os.path.join(SERVER_DIR, "version.txt")
+RAM_FILE = os.path.join(SERVER_DIR, "ram.txt")
 PROPS = os.path.join(SERVER_DIR, "server.properties")
 LOG = os.path.join(SERVER_DIR, "logs", "latest.log")
 PORT = 5000
@@ -193,6 +194,8 @@ def ensure_defaults():
         write_prop("rcon.password", "mcpanel2026")
     if not props.get("rcon.port"):
         write_prop("rcon.port", "25575")
+    if not os.path.exists(RAM_FILE):
+        write_text(RAM_FILE, "4G")
 
 
 def prepare(core=None, version=None):
@@ -252,6 +255,23 @@ def list_backups():
     return [(f, os.path.getsize(os.path.join(BACKUP_DIR, f))) for f in files[:8]]
 
 
+def read_ram():
+    value = open(RAM_FILE).read().strip() if os.path.exists(RAM_FILE) else "4G"
+    return value if value.endswith("G") and value[:-1].isdigit() else "4G"
+
+
+def memory_info():
+    try:
+        info = {}
+        with open("/proc/meminfo") as fh:
+            for line in fh:
+                key, value = line.split(":", 1)
+                info[key] = int(value.strip().split()[0])
+        return info.get("MemAvailable", 0) / 1024 / 1024, info.get("MemTotal", 0) / 1024 / 1024
+    except Exception:
+        return 0.0, 0.0
+
+
 def log_tail(count=12):
     if not os.path.exists(LOG):
         return "лог пока пуст"
@@ -270,6 +290,9 @@ def run_action(params):
     if action == "stop":
         return stop_server()
     if action == "restart":
+        return restart_server()
+    if action == "ram" and value in (f"{n}G" for n in range(1, 17)):
+        write_text(RAM_FILE, value)
         return restart_server()
     if action == "online":
         write_prop("online-mode", "true" if value == "true" else "false")
@@ -321,7 +344,10 @@ def render(message=""):
     props = read_props()
     core, version = read_config()
     online = props.get("online-mode", "true")
-    status = "🟢 онлайн" if server_running() else "🔴 выключен"
+    is_running = server_running()
+    status = "🟢 онлайн" if is_running else "🔴 выключен"
+    ram = read_ram()
+    available, total = memory_info()
     console_html = "\n".join(
         f'<b>&gt; {html.escape(cmd)}</b>\n{html.escape(answer)}' for cmd, answer in HISTORY
     ) or "(команд пока не было)"
@@ -344,22 +370,35 @@ button.warn{{background:#8b3030;border-color:#8b3030}} pre{{white-space:pre-wrap
 color:#9fd5a0;font-size:12px;max-height:340px;overflow:auto}}
 .row{{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}}
 .muted{{color:#99a3b3}} .on{{color:#7ee787}} .off{{color:#ff7b72}}
+.switch{{position:relative;display:inline-block;width:56px;height:30px;vertical-align:middle}}
+.switch input{{opacity:0;width:0;height:0}}
+.slider{{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;
+background-color:#5a626e;transition:.2s;border-radius:30px}}
+.slider:before{{position:absolute;content:"";height:22px;width:22px;left:4px;bottom:4px;
+background:#fff;transition:.2s;border-radius:50%}}
+.switch input:checked + .slider{{background-color:#2f6fed}}
+.switch input:checked + .slider:before{{transform:translateX(26px)}}
 </style></head><body>
 <h1>Purpur / Minecraft — панель управления</h1>
 <div class="muted">Адрес для игроков: <b>{html.escape(PUBLIC_ADDRESS)}</b> ·
 ядро: <b>{html.escape(core)} {html.escape(version)}</b> · сервер: <b>{status}</b> ·
-online-mode: <b class="{'on' if online == 'true' else 'off'}">{html.escape(online)}</b></div>
+online-mode: <b class="{'on' if online == 'true' else 'off'}">{html.escape(online)}</b> ·
+ОЗУ: <b>{ram}</b> (доступно {available:.1f} из {total:.1f} ГиБ)</div>
 {result}
-<div class="card"><h3>Питание</h3><div class="row">
-<form method="get"><input type="hidden" name="action" value="start"><button>▶ Старт</button></form>
+<div class="card"><h3>Сервер</h3><div class="row">
+{'<form method="get"><input type="hidden" name="action" value="stop"><button class="warn">■ Стоп — остановить сервер</button></form>' if is_running else '<form method="get"><input type="hidden" name="action" value="start"><button>▶ Старт — запустить сервер</button></form>'}
 <form method="get"><input type="hidden" name="action" value="restart"><button>⟳ Перезапуск</button></form>
-<form method="get"><input type="hidden" name="action" value="stop"><button class="warn">■ Стоп</button></form>
-</div></div>
+</div>
+<form class="row" method="get"><input type="hidden" name="action" value="ram">
+<label>ОЗУ для сервера <select name="value">{options([f'{n}G' for n in range(1, 17)], ram)}</select></label>
+<button>Применить</button></form>
+<div class="muted">Доступно {available:.1f} ГиБ из {total:.1f} ГиБ. Если задать больше доступного, сервер может не запуститься.</div>
+</div>
 <div class="card"><h3>Режим пиратки (online-mode)</h3>
 <form class="row" method="get"><input type="hidden" name="action" value="online">
-<input type="hidden" name="value" value="{'true' if online == 'false' else 'false'}">
-<button>{'✅ Включить проверку лицензии' if online == 'false' else '⚠ Включить пиратку (без лицензии)'}</button>
-</form><div class="muted">Изменение перезапускает сервер. При online-mode=false игроки без лицензии смогут зайти под любым ником.</div></div>
+<label class="switch"><input type="checkbox" name="value" value="true" {'checked' if online == 'true' else ''} onchange="this.form.submit()"><span class="slider"></span></label>
+<span>{'✅ Проверка лицензии включена (online-mode=true)' if online == 'true' else '⚠ Пиратка включена (online-mode=false)'}</span>
+</form><div class="muted">Переключатель сразу применяет настройку и перезапускает сервер.</div></div>
 <div class="card"><h3>Создание / удаление сервера</h3>
 <form class="row" method="get"><input type="hidden" name="action" value="create">
 <select name="core">{options(['purpur', 'paper', 'vanilla'], core)}</select>
