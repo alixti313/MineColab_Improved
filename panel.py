@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, quote, urlparse
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SERVER_DIR = os.path.join(ROOT, "server")
 BACKUP_DIR = os.path.join(ROOT, "backups")
+PUSH_REPO = os.path.join(ROOT, ".backup-git")
 CORE_FILE = os.path.join(SERVER_DIR, "core.txt")
 VERSION_FILE = os.path.join(SERVER_DIR, "version.txt")
 RAM_FILE = os.path.join(SERVER_DIR, "ram.txt")
@@ -248,6 +249,43 @@ def make_backup(kind):
     return name
 
 
+def git_run(args, timeout=300):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    except Exception as exc:  # noqa: BLE001
+        return subprocess.CompletedProcess(args, 1, "", str(exc))
+
+
+def push_backup(name):
+    """Push a backup zip into the backups/ folder of the GitHub repo."""
+    try:
+        if not os.path.isdir(os.path.join(PUSH_REPO, ".git")):
+            remote = git_run(["git", "-C", ROOT, "remote", "get-url", "origin"]).stdout.strip()
+            if not remote:
+                return False, "нет remote origin"
+            result = git_run(["git", "clone", "-q", remote, PUSH_REPO])
+            if result.returncode:
+                return False, result.stderr[:200]
+            git_run(["git", "-C", PUSH_REPO, "config", "user.name", "Codespace Backup"])
+            git_run(["git", "-C", PUSH_REPO, "config", "user.email", "backup@codespaces.local"])
+        for args in (["fetch", "origin", "master"], ["reset", "--hard", "origin/master"]):
+            result = git_run(["git", "-C", PUSH_REPO] + args)
+            if result.returncode:
+                return False, result.stderr[:200]
+        os.makedirs(os.path.join(PUSH_REPO, "backups"), exist_ok=True)
+        shutil.copy2(os.path.join(BACKUP_DIR, name), os.path.join(PUSH_REPO, "backups", name))
+        git_run(["git", "-C", PUSH_REPO, "add", f"backups/{name}"])
+        result = git_run(["git", "-C", PUSH_REPO, "commit", "-qm", f"Backup {name}"])
+        if result.returncode:
+            return False, result.stderr[:200]
+        result = git_run(["git", "-C", PUSH_REPO, "push", "origin", "HEAD:master"])
+        if result.returncode:
+            return False, result.stderr[:200]
+        return True, "загружен в GitHub: backups/" + name
+    except Exception as exc:  # noqa: BLE001
+        return False, str(exc)[:200]
+
+
 def list_backups():
     if not os.path.isdir(BACKUP_DIR):
         return []
@@ -308,8 +346,11 @@ def run_action(params):
         return delete_server()
     if action in ("backup", "backup_world"):
         name = make_backup("all" if action == "backup" else "world")
-        return (f"Бекап готов: {name} — [скачать](/download?file={quote(name)})"
-                if name else "Нечего бэкапить — папка server отсутствует")
+        if not name:
+            return "Нечего бэкапить — папка server отсутствует"
+        ok, status = push_backup(name)
+        return (f"Бекап готов: {name} — [скачать](/download?file={quote(name)}). "
+                f"GitHub: {status}")
     if action == "gamemode" and value in ("survival", "creative", "adventure", "spectator"):
         return rcon(f"gamemode {value} @a")
     if action == "difficulty" and value in ("peaceful", "easy", "normal", "hard"):
@@ -432,7 +473,9 @@ online-mode: <b class="{'on' if online == 'true' else 'off'}">{html.escape(onlin
 <form method="get"><input type="hidden" name="action" value="backup_world"><button>Бекап мира (zip)</button></form>
 <form method="get"><input type="hidden" name="action" value="backup"><button>Бекап всего сервера</button></form>
 <a href="/?action=download_world"><button>Скачать мир сейчас</button></a>
-</div><ul>{backups}</ul></div>
+</div><div class="muted">Новые бекапы автоматически загружаются в GitHub:
+<b>backups/</b> в репозитории (папка .backup-git в Codespace используется для пуша).</div>
+<ul>{backups}</ul></div>
 <div class="card"><h3>Консоль (RCON)</h3>
 <form class="row" method="get"><input type="hidden" name="action" value="console">
 <input name="value" placeholder="Команда без слеша, например: list" size="50"><button>Отправить</button></form>
@@ -465,6 +508,7 @@ class Handler(BaseHTTPRequestHandler):
         if params.get("action", [""])[0] == "download_world":
             name = make_backup("world")
             if name:
+                push_backup(name)
                 self.send_response(302)
                 self.send_header("Location", "/download?file=" + quote(name))
                 self.end_headers()
