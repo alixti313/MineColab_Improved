@@ -394,7 +394,7 @@ online-mode: <b class="{'on' if online == 'true' else 'off'}">{html.escape(onlin
 <button>Применить</button></form>
 <div class="muted">Доступно {available:.1f} ГиБ из {total:.1f} ГиБ. Если задать больше доступного, сервер может не запуститься.</div>
 </div>
-<div class="card"><h3>Режим пиратки (online-mode)</h3>
+<div class="card"><h3>online-mode</h3>
 <form class="row" method="get"><input type="hidden" name="action" value="online">
 <label class="switch"><input type="checkbox" name="value" value="true" {'checked' if online == 'true' else ''} onchange="this.form.submit()"><span class="slider"></span></label>
 <span>{'✅ Проверка лицензии включена (online-mode=true)' if online == 'true' else '⚠ Пиратка включена (online-mode=false)'}</span>
