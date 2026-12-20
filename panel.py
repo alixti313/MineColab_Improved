@@ -699,11 +699,21 @@ class Handler(BaseHTTPRequestHandler):
                         fh.write(first(fields, "content"))
                     notice = "Файл сохранён"
             elif parsed.path == "/files/delete" and target and os.path.isdir(target):
-                child = resolve_path(os.path.join(rel, os.path.basename(first(fields, "name"))))
-                if child and child != ROOT and os.path.isfile(child):
+                name = os.path.basename(first(fields, "name"))
+                child = resolve_path(os.path.join(rel, name))
+                # Never allow deleting the current folder itself, its parent,
+                # or the top-level server/backups folders.
+                unsafe = (
+                    not name or name in (".", "..", "server", "backups", ".backup-git", ".git")
+                    or not child or child == ROOT or child == target
+                    or os.path.commonpath([target, child]) != target
+                )
+                if unsafe:
+                    notice = "Удаление запрещено для этой папки"
+                elif os.path.isfile(child):
                     os.remove(child)
                     notice = "Файл удалён"
-                elif child and child != ROOT and os.path.isdir(child):
+                elif os.path.isdir(child):
                     shutil.rmtree(child)
                     notice = "Папка удалена"
         except Exception as exc:  # noqa: BLE001
