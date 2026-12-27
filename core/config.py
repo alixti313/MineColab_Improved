@@ -21,6 +21,7 @@ LOGS_DIR = DATA_DIR / "logs"
 PLAYIT_DIR = DATA_DIR / "playit"
 BIN_DIR = DATA_DIR / "bin"
 BACKUPS_DIR = DATA_DIR / "backups"
+INCOMING_DIR = DATA_DIR / "incoming"
 
 SERVERCONFIG = DATA_DIR / "serverconfig.txt"
 USER = DATA_DIR / "user.txt"
@@ -47,7 +48,7 @@ DEFAULT_USER: dict[str, Any] = {
 
 def ensure_dirs() -> None:
     """Создаёт структуру постоянной директории данных."""
-    for directory in (DATA_DIR, LOGS_DIR, PLAYIT_DIR, BIN_DIR, BACKUPS_DIR):
+    for directory in (DATA_DIR, LOGS_DIR, PLAYIT_DIR, BIN_DIR, BACKUPS_DIR, INCOMING_DIR):
         directory.mkdir(parents=True, exist_ok=True)
     if not SERVERCONFIG.exists():
         save_json(SERVERCONFIG, DEFAULT_SERVERCONFIG.copy())

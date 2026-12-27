@@ -219,6 +219,16 @@ def cmd_wake(args: argparse.Namespace) -> None:
             print(f"[ WAKE ] Ошибка запуска {name}: {exc}", file=sys.stderr)
 
 
+def cmd_import_world(args: argparse.Namespace) -> None:
+    name = args.server or (server.list_servers() or [None])[0]
+    if not name:
+        raise SystemExit("Нет серверов. Сначала создайте сервер.")
+    if server.is_running(name):
+        raise SystemExit("Сначала остановите сервер: ./scripts/stop-server.sh")
+    target = server.import_world_from_zip(name, args.zip_path)
+    print(f"[ WORLD ] Мир импортирован: {target}; level-name={server.read_properties(name).get('level-name', 'world')}")
+
+
 def cmd_backup(args: argparse.Namespace) -> None:
     names = [args.server] if args.server else server.list_servers()
     for name in names:
@@ -258,6 +268,10 @@ def build_parser() -> argparse.ArgumentParser:
     pb = sub.add_parser("backup", help="ZIP-бэкап сервера в Minecraft-server/backups")
     pb.add_argument("server", nargs="?", default=None)
     pb.add_argument("--label", default="")
+
+    pi = sub.add_parser("import-world", help="Импорт мира из локального ZIP (без лимита загрузки)")
+    pi.add_argument("zip_path", help="Путь к .zip внутри Codespace")
+    pi.add_argument("server", nargs="?", default=None)
     return p
 
 
@@ -273,6 +287,7 @@ def main() -> None:
         "playit": cmd_playit,
         "wake": cmd_wake,
         "backup": cmd_backup,
+        "import-world": cmd_import_world,
     }
     handlers[args.command](args)
 

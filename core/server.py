@@ -437,6 +437,59 @@ def write_properties(server_name: str, props: dict[str, str]) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def import_world_from_zip(server_name: str, zip_path: str | Path, world: str = "world") -> Path:
+    """Импортирует мир из локального ZIP внутри Codespace (без HTTP-загрузки).
+
+    Поддерживает архив с одной папкой мира (level.dat), с папками
+    world / world_nether / world_the_end или с файлами сразу в корне.
+    """
+    src = Path(zip_path).expanduser()
+    if not src.is_absolute():
+        src = (config.DATA_DIR / src).resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"ZIP-файл не найден: {src}")
+    if src.suffix.lower() != ".zip":
+        raise ValueError("Ожидается .zip архив с миром")
+
+    sdir = config.server_dir(server_name)
+    tmp = config.DATA_DIR / "tmp" / ("import_" + src.stem)
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    tmp.mkdir(parents=True, exist_ok=True)
+    try:
+        with zipfile.ZipFile(src) as zf:
+            zf.extractall(tmp)
+        entries = sorted(p for p in tmp.iterdir() if p.name != "__MACOSX")
+        if not entries:
+            raise RuntimeError("Архив пуст")
+        target_world = sdir / world
+        dirs = [p for p in entries if p.is_dir()]
+        main = next((p for p in dirs if (p / "level.dat").is_file()), None) or (dirs[0] if dirs else None)
+
+        if main is None:
+            if target_world.is_dir():
+                shutil.rmtree(target_world)
+            target_world.mkdir(parents=True, exist_ok=True)
+            for p in entries:
+                shutil.move(str(p), str(target_world / p.name))
+        else:
+            for p in entries:
+                dest = target_world if p == main else (sdir / p.name)
+                if dest.exists():
+                    if dest.is_dir():
+                        shutil.rmtree(dest)
+                    else:
+                        dest.unlink()
+                shutil.move(str(p), str(dest))
+
+        props = read_properties(server_name)
+        props["level-name"] = target_world.name
+        write_properties(server_name, props)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return target_world
+
+
 def backup_server(server_name: str, label: str = "") -> Path:
     """Создаёт ZIP-архив каталога сервера в ./Minecraft-server/backups."""
     config.ensure_dirs()

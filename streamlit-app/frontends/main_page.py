@@ -397,6 +397,33 @@ def main():
                             MAP(server_name, "", world_, "world",
                                 uploaded_world.getvalue(), uploaded_world.name)
                             st.rerun()
+                with st.container(border=True):
+                    st.subheader("Импорт из файла внутри Codespace (без ограничения размера)")
+                    st.caption(
+                        "Если браузерная загрузка даёт ошибку 413 (лимит прокси Codespaces Ports ~20 МБ), "
+                        "перетащите ZIP в папку `Minecraft-server` через проводник VS Code и выберите файл ниже."
+                    )
+                    local_zips = sorted({
+                        str(p.relative_to(config.DATA_DIR))
+                        for folder in (config.DATA_DIR, config.INCOMING_DIR)
+                        for p in folder.glob("*.zip")
+                    })
+                    selected_zip = st.selectbox("ZIP-файл в Codespace", local_zips, index=None,
+                                                placeholder="Выберите .zip", key="local_world_zip")
+                    manual_path = st.text_input("Или укажите путь к .zip вручную", key="local_world_path")
+                    if st.button("Импортировать из файла", type="primary",
+                                 disabled=not (selected_zip or manual_path.strip())):
+                        if core_server.is_running(server_name):
+                            ERROR("Сначала остановите сервер (вкладка Server → 🛑 Stop)")
+                        else:
+                            try:
+                                target = core_server.import_world_from_zip(
+                                    server_name, selected_zip or manual_path.strip(), "world"
+                                )
+                                LOG(f"Мир импортирован в {config.format_path(target)}", icon="✅")
+                                st.rerun()
+                            except Exception as exc:
+                                ERROR(f"Ошибка импорта мира: {exc}")
                 for world in world_:
                     with st.expander(f"World: {world}") as expander:
                         col1, col2, col3 = st.columns([6, 3.5, 2.5])
