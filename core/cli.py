@@ -80,6 +80,7 @@ def cmd_ui(_args: argparse.Namespace) -> None:
         "streamlit",
         [py, "-m", "streamlit", "run", "streamlit-app/app.py",
          "--server.address", "0.0.0.0", "--server.port", "8501",
+         "--server.maxUploadSize", os.environ.get("STREAMLIT_MAX_UPLOAD_MB", "1024"),
          "--server.headless", "true", "--browser.gatherUsageStats", "false"],
         config.LOGS_DIR / "streamlit.log",
     )

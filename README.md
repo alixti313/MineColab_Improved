@@ -123,6 +123,7 @@ python3 -m core.cli console MyServer              # подключиться к 
 - **Сервер не стартует / «UnsupportedClassVersionError»**: ядро автоматически ставит нужную Java (8 для ≤1.16, 17 для 1.17–1.20.4, 21 для 1.20.5–1.21.x, 25 / Temurin JRE x86_64 для 26.x+). Проверьте `python3 -m core.cli status`.
 - **playit не подключается**: `./scripts/playit.sh status` и `./scripts/playit.sh logs`; убедитесь, что агент подтверждён в браузере и туннель в дашборде указывает на `127.0.0.1:25565`.
 - **Не виден порт 8501/8888**: проверьте вкладку **Ports** в Codespaces (Forwarded Address) и оставьте Visibility = Private.
+- **Ошибка 413 при загрузке мира (ZIP)**: файл больше лимита загрузки Streamlit. По умолчанию лимит поднят до 1 ГБ (`.streamlit/config.toml` и флаг `--server.maxUploadSize`; меняется через `STREAMLIT_MAX_UPLOAD_MB`). Для очень больших миров загрузите ZIP напрямую в `Minecraft-server/` через VS Code Explorer и распакуйте в `Minecraft-server/<имя_сервера>/world`.
 - **Игроки не видят сервер**: сервер должен быть запущен (`Online` в Streamlit) одновременно с `playitd`.
 - **Мало памяти**: уменьшите heap в Streamlit / `--ram`, либо выберите более мощный тип машины Codespace.
 
