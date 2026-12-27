@@ -1,2 +1,4 @@
 [server]
-maxUploadSize = 1024
+# Реальный лимит проброса портов GitHub Codespaces (Kestrel) ~20-30 МБ.
+# Для архивов больше этого размера используйте «Импорт из файла внутри Codespace».
+maxUploadSize = 20

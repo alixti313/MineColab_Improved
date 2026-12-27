@@ -385,8 +385,9 @@ def main():
                 st.header("Worlds ")
                 with st.container(border=True):
                     st.caption(
-                        "Загрузите ZIP-архив с папкой мира (внутри должен быть level.dat) "
-                        "или с папками world / world_nether / world_the_end. "
+                        "Загрузка через браузер: не более 20 МБ (лимит прокси Codespaces Ports; "
+                        "большие архивы импортируйте из файла ниже). "
+                        "В архиве должна быть папка с level.dat или папки world / world_nether / world_the_end. "
                         "Текущий мир будет заменён — сначала остановите сервер."
                     )
                     uploaded_world = st.file_uploader("Загрузить мир (.zip)", type=["zip"], key="upload_world_zip")
