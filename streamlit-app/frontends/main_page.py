@@ -312,7 +312,7 @@ def main():
             else:
                 st.divider()
                 with st.container(border=True):
-                    col1, col2 = st.columns([0.75, 4], vertical_alignment="center")
+                    col1, col2 = st.columns([1.4, 4], vertical_alignment="center")
                     with col2:
                         with st.container(border=True):
                             st.markdown(f"<center>Server:&nbsp;&nbsp;{server_name}</center>", unsafe_allow_html=True)
@@ -327,10 +327,20 @@ def main():
                         icon_file = drive_path / server_name / "server-icon.png"
                         if icon_file.exists():
                             st.image(str(icon_file), width=128)
-                        uploaded_file = st.file_uploader("Change", label_visibility="collapsed")
+                        else:
+                            st.caption("Иконка не задана")
+                        uploaded_file = st.file_uploader(
+                            "Иконка сервера (PNG 64×64)", type=["png"], key="server_icon_upload"
+                        )
                         if uploaded_file is not None:
+                            data = uploaded_file.getvalue()
+                            if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n":
+                                w = int.from_bytes(data[16:20], "big")
+                                h = int.from_bytes(data[20:24], "big")
+                                if (w, h) != (64, 64):
+                                    st.warning(f"Minecraft требует PNG 64×64, загружен {w}×{h}")
                             with open(icon_file, "wb") as f:
-                                f.write(uploaded_file.getvalue())
+                                f.write(data)
                             PROGRESS()
 
                 st.divider()
