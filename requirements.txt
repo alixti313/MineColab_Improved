@@ -1,0 +1,13 @@
+streamlit>=1.40,<2
+streamlit-antd-components>=0.3.2
+streamlit-ace>=0.1.1
+jupyterlab>=4.2
+notebook>=7.2
+ipykernel>=6.29
+ipywidgets>=8.1
+requests>=2.32
+beautifulsoup4>=4.12
+jproperties>=2.1
+ruamel.yaml>=0.18
+toml>=0.10
+pyngrok>=7.2

@@ -1,0 +1,37 @@
+{
+  "name": "MineColab Improved — Minecraft Server (Codespaces)",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.12"
+    }
+  },
+  "remoteUser": "vscode",
+  "forwardPorts": [8501, 8888, 25565],
+  "portsAttributes": {
+    "8501": {
+      "label": "Streamlit UI",
+      "onAutoForward": "notify",
+      "requireLocalPort": true
+    },
+    "8888": {
+      "label": "Jupyter Notebook",
+      "onAutoForward": "notify",
+      "requireLocalPort": true
+    },
+    "25565": {
+      "label": "Minecraft (локальный порт; внешний доступ через Playit.gg)",
+      "onAutoForward": "silent"
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "python3 -m core.cli ui",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-toolsai.jupyter"
+      ]
+    }
+  }
+}
