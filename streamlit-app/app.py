@@ -14,7 +14,7 @@ serverconfig = load_serverconfig()
 
 st.set_page_config(
     page_title="Minecolab [Codespaces]",
-    page_icon="https://raw.githubusercontent.com/N-aksif-N/MineColab/master/minecolab.png",
+    page_icon="⛏️",
     layout="wide",
 )
 
