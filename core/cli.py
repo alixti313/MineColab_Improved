@@ -154,6 +154,9 @@ def cmd_playit(args: argparse.Namespace) -> None:
         subprocess.run([str(cli_path), "--socket-path", str(config.PLAYIT_SOCKET), "setup"], check=False)
     elif action == "claim":
         code, url = playit.claim_start()
+        (config.REPO_ROOT / "playit_claim").write_text(
+            f"URL: {url}\nCODE: {code}\n", encoding="utf-8"
+        )
         print(f"[ PLAYIT ] Откройте в браузере: {url}")
         print(f"[ PLAYIT ] Код привязки: {code}")
         print(f"[ PLAYIT ] После подтверждения выполните: python3 -m core.cli playit exchange {code}")

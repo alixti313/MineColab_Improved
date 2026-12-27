@@ -43,3 +43,4 @@ ipython_config.py
 # хранятся локально в ./Minecraft-server внутри Codespace и не коммитятся случайно.
 /Minecraft-server/*
 !/Minecraft-server/.gitkeep
+/playit_claim
