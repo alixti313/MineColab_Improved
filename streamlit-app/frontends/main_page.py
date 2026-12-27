@@ -37,6 +37,29 @@ def _offline_uuid(name: str) -> str:
     return str(uuid5(NAMESPACE_DNS, f"OfflinePlayer:{name}"))
 
 
+def _prop(props, key: str, default: str = "") -> str:
+    """Безопасное чтение ключа server.properties.
+
+    В новых версиях Minecraft часть старых ключей (spawn-monsters, spawn-animals,
+    spawn-npcs и др.) отсутствует, поэтому jproperties.Properties.get() возвращает
+    None. Работает и с Properties, и с обычным dict.
+    """
+    if props is None:
+        return default
+    item = props.get(key)
+    if item is None:
+        return default
+    value = item.data if hasattr(item, "data") else item
+    return default if value is None else str(value)
+
+
+def _prop_index(options: list[str], value: str, default: str) -> int:
+    try:
+        return options.index(value)
+    except ValueError:
+        return options.index(default)
+
+
 @st.fragment
 def PLAYER_2(name):
     version = str(colabconfig["server_version"])
@@ -332,29 +355,31 @@ def main():
                 with st.container(border=True):
                     col1, col2, col3 = st.columns(3, vertical_alignment="top")
                     with col1:
-                        Slots = st.slider("Slots", 0, 100, int(sp.get("max-players").data), 1)
-                        Whitelist = st.checkbox("Whitelist", value=booleen(sp.get("white-list").data))
-                        Cracked = st.checkbox("Cracked", value=booleen(sp.get("online-mode").data))
-                        Fly = st.toggle("Fly", value=booleen(sp.get("allow-flight").data))
-                        Monsters = st.toggle("Monsters", value=booleen(sp.get("spawn-monsters").data))
+                        Slots = st.slider("Slots", 0, 100, int(_prop(sp, "max-players", "20")), 1)
+                        Whitelist = st.checkbox("Whitelist", value=booleen(_prop(sp, "white-list", "false")))
+                        Cracked = st.checkbox("Cracked", value=booleen(_prop(sp, "online-mode", "true")))
+                        Fly = st.toggle("Fly", value=booleen(_prop(sp, "allow-flight", "false")))
+                        Monsters = st.toggle("Monsters", value=booleen(_prop(sp, "spawn-monsters", "true")))
                     with col2:
-                        Spawn_protection = st.slider("Spawn Protection", 0, 100, int(sp.get("spawn-protection").data), 1)
-                        PVP = st.toggle("PVP", value=booleen(sp.get("pvp").data))
-                        Command_block = st.toggle("Commandblocks", value=booleen(sp.get("enable-command-block").data))
-                        Animals = st.checkbox("Animals", value=booleen(sp.get("spawn-animals").data))
-                        Resource_pack_required = st.checkbox("Resource pack required", value=booleen(sp.get("require-resource-pack").data))
+                        Spawn_protection = st.slider("Spawn Protection", 0, 100, int(_prop(sp, "spawn-protection", "16")), 1)
+                        PVP = st.toggle("PVP", value=booleen(_prop(sp, "pvp", "true")))
+                        Command_block = st.toggle("Commandblocks", value=booleen(_prop(sp, "enable-command-block", "false")))
+                        Animals = st.checkbox("Animals", value=booleen(_prop(sp, "spawn-animals", "true")))
+                        Resource_pack_required = st.checkbox("Resource pack required", value=booleen(_prop(sp, "require-resource-pack", "false")))
                     with col3:
                         list_1 = ["peaceful", "easy", "normal", "hard"]
                         list_2 = ["survival", "creative", "adventure", "spectator"]
-                        Difficulty = st.selectbox("Difficulty", list_1, index=list_1.index(sp.get("difficulty").data))
-                        Gamemode = st.selectbox("Gamemode", list_2, index=list_2.index(sp.get("gamemode").data))
-                        Villagers = st.checkbox("Villagers", value=booleen(sp.get("spawn-npcs").data))
-                        Nether = st.checkbox("Nether", value=booleen(sp.get("allow-nether").data))
-                        Force_gamemode = st.toggle("Force Gamemode", value=booleen(sp.get("force-gamemode").data))
+                        Difficulty = st.selectbox("Difficulty", list_1,
+                                                  index=_prop_index(list_1, _prop(sp, "difficulty", "normal"), "normal"))
+                        Gamemode = st.selectbox("Gamemode", list_2,
+                                                index=_prop_index(list_2, _prop(sp, "gamemode", "survival"), "survival"))
+                        Villagers = st.checkbox("Villagers", value=booleen(_prop(sp, "spawn-npcs", "true")))
+                        Nether = st.checkbox("Nether", value=booleen(_prop(sp, "allow-nether", "true")))
+                        Force_gamemode = st.toggle("Force Gamemode", value=booleen(_prop(sp, "force-gamemode", "false")))
                     col1, col2 = st.columns([10, 1], vertical_alignment="bottom")
                     with col1:
-                        Resource_pack = st.text_input("Resource pack: ", value=sp.get("resource-pack").data)
-                        Resource_pack_prompt = st.text_input("Resource pack prompt: ", value=sp.get("resource-pack-prompt").data)
+                        Resource_pack = st.text_input("Resource pack: ", value=_prop(sp, "resource-pack", ""))
+                        Resource_pack_prompt = st.text_input("Resource pack prompt: ", value=_prop(sp, "resource-pack-prompt", ""))
                     with col2:
                         if st.button("Save", use_container_width=True):
                             Server_Properties(sp, server_name, Slots, Gamemode, Difficulty, Cracked,
