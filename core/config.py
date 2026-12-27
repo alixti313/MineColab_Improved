@@ -205,6 +205,11 @@ def is_codespaces() -> bool:
     return os.environ.get("CODESPACES", "").lower() == "true"
 
 
+def access_pin() -> str:
+    """Общий PIN для доступа друзей к Streamlit (пусто = без PIN)."""
+    return os.environ.get("STREAMLIT_ACCESS_PIN", "").strip()
+
+
 def format_path(path: Path) -> str:
     try:
         return str(path.relative_to(REPO_ROOT))
