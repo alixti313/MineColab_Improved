@@ -287,7 +287,21 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _load_local_env() -> None:
+    """Подхватывает локальные переменные из ./Minecraft-server/.env (не коммитится)."""
+    env_file = config.DATA_DIR / ".env"
+    if not env_file.is_file():
+        return
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
 def main() -> None:
+    _load_local_env()
     args = build_parser().parse_args()
     handlers = {
         "setup": cmd_setup,
