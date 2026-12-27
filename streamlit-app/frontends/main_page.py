@@ -224,6 +224,9 @@ def main():
         st.markdown(GITHUB_GUIDE(choice_))
 
     elif choice == "Server":
+        # Синхронизируем кнопку с реальным статусом (сервер мог быть запущен из CLI/Notebook)
+        is_online = ONLINE(server_name, status=True) == "Online"
+        st.session_state["Starting"][server_name] = ["🛑 Stop", True] if is_online else ["▶ Start", False]
         with st.container(border=True):
             col1, tmp, col2, tmp, col3 = st.columns([1, 3, 1, 3, 1], vertical_alignment="bottom")
             with col1:
@@ -251,6 +254,8 @@ def main():
             tunnel = colabconfig["tunnel_service"]
             with st.container(border=True):
                 ip = st.session_state["ip"][server_name]
+                if is_online and str(ip).startswith("___"):
+                    ip = "Playit.gg → " + playit.dashboard_url()
                 st.markdown(f"<center>IP:&nbsp;&nbsp;{ip}</center><br>", unsafe_allow_html=True)
                 st.caption(f"Туннель: {tunnel} | Секрет playit: {'настроен' if playit.has_secret() else 'не настроен'}")
                 if st.button("Log out", use_container_width=True):
