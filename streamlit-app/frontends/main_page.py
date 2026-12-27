@@ -383,6 +383,20 @@ def main():
             else:
                 world_ = [i for i in listdir(drive_path / server_name) if "world" in i]
                 st.header("Worlds ")
+                with st.container(border=True):
+                    st.caption(
+                        "Загрузите ZIP-архив с папкой мира (внутри должен быть level.dat) "
+                        "или с папками world / world_nether / world_the_end. "
+                        "Текущий мир будет заменён — сначала остановите сервер."
+                    )
+                    uploaded_world = st.file_uploader("Загрузить мир (.zip)", type=["zip"], key="upload_world_zip")
+                    if st.button("Заменить мир", type="primary", disabled=uploaded_world is None):
+                        if core_server.is_running(server_name):
+                            ERROR("Сначала остановите сервер (вкладка Server → 🛑 Stop)")
+                        else:
+                            MAP(server_name, "", world_, "world",
+                                uploaded_world.getvalue(), uploaded_world.name)
+                            st.rerun()
                 for world in world_:
                     with st.expander(f"World: {world}") as expander:
                         col1, col2, col3 = st.columns([6, 3.5, 2.5])

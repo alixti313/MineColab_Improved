@@ -244,16 +244,34 @@ def MAP(server_name: str, seed_map: str, world_list: list, world: str,
     extract_to.mkdir(parents=True, exist_ok=True)
     with ZipFile(tmp) as zf:
         zf.extractall(extract_to)
-    entries = [p for p in extract_to.iterdir() if p.is_dir()]
+    entries = sorted(p for p in extract_to.iterdir() if p.name not in ("__MACOSX",))
     if not entries:
-        ERROR("В архиве не найдена папка с миром")
+        ERROR("В архиве не найден файл мира")
         return
-    level_name = entries[0].name
     target_world = sdir / world
-    if target_world.is_dir():
-        shutil.rmtree(target_world)
-    shutil.move(str(entries[0]), str(target_world))
-    props["level-name"] = level_name
+    dirs = [p for p in entries if p.is_dir()]
+    # Основная папка мира — та, где лежит level.dat (или первая папка в архиве)
+    main = next((p for p in dirs if (p / "level.dat").is_file()), None) or (dirs[0] if dirs else None)
+
+    if main is None:
+        # Архив содержит файлы мира сразу в корне (level.dat, region/ и т.д.)
+        if target_world.is_dir():
+            shutil.rmtree(target_world)
+        target_world.mkdir(parents=True, exist_ok=True)
+        for p in entries:
+            shutil.move(str(p), str(target_world / p.name))
+    else:
+        # Переносим все верхние элементы: world, world_nether, world_the_end и т.п.
+        for p in entries:
+            dest = target_world if p == main else (sdir / p.name)
+            if dest.exists():
+                if dest.is_dir():
+                    shutil.rmtree(dest)
+                else:
+                    dest.unlink()
+            shutil.move(str(p), str(dest))
+
+    props["level-name"] = target_world.name
     core_server.write_properties(server_name, props)
     shutil.rmtree(extract_to, ignore_errors=True)
     tmp.unlink(missing_ok=True)
