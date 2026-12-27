@@ -219,6 +219,14 @@ def cmd_wake(args: argparse.Namespace) -> None:
             print(f"[ WAKE ] Ошибка запуска {name}: {exc}", file=sys.stderr)
 
 
+def cmd_set_icon(args: argparse.Namespace) -> None:
+    name = args.server or (server.list_servers() or [None])[0]
+    if not name:
+        raise SystemExit("Нет серверов. Сначала создайте сервер.")
+    out = server.set_server_icon(name, args.image_path)
+    print(f"[ ICON ] Иконка сохранена: {out} (PNG 64x64)")
+
+
 def cmd_import_world(args: argparse.Namespace) -> None:
     name = args.server or (server.list_servers() or [None])[0]
     if not name:
@@ -272,6 +280,10 @@ def build_parser() -> argparse.ArgumentParser:
     pi = sub.add_parser("import-world", help="Импорт мира из локального ZIP (без лимита загрузки)")
     pi.add_argument("zip_path", help="Путь к .zip внутри Codespace")
     pi.add_argument("server", nargs="?", default=None)
+
+    pc = sub.add_parser("set-icon", help="Установить иконку сервера (PNG/JPG -> PNG 64x64)")
+    pc.add_argument("image_path", help="Путь к изображению внутри Codespace")
+    pc.add_argument("server", nargs="?", default=None)
     return p
 
 
@@ -288,6 +300,7 @@ def main() -> None:
         "wake": cmd_wake,
         "backup": cmd_backup,
         "import-world": cmd_import_world,
+        "set-icon": cmd_set_icon,
     }
     handlers[args.command](args)
 

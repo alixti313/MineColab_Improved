@@ -333,15 +333,13 @@ def main():
                             "Иконка сервера (PNG 64×64)", type=["png"], key="server_icon_upload"
                         )
                         if uploaded_file is not None:
-                            data = uploaded_file.getvalue()
-                            if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n":
-                                w = int.from_bytes(data[16:20], "big")
-                                h = int.from_bytes(data[20:24], "big")
-                                if (w, h) != (64, 64):
-                                    st.warning(f"Minecraft требует PNG 64×64, загружен {w}×{h}")
-                            with open(icon_file, "wb") as f:
-                                f.write(data)
-                            PROGRESS()
+                            try:
+                                core_server.set_server_icon(server_name, uploaded_file)
+                                LOG("Иконка сохранена как PNG 64×64", icon="✅")
+                                PROGRESS()
+                                st.rerun()
+                            except Exception as exc:
+                                ERROR(f"Не удалось обработать иконку: {exc}")
 
                 st.divider()
                 st.subheader("Server properties")

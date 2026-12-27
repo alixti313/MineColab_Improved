@@ -490,6 +490,30 @@ def import_world_from_zip(server_name: str, zip_path: str | Path, world: str = "
     return target_world
 
 
+def set_server_icon(server_name: str, source: str | Path | bytes | object) -> Path:
+    """Приводит изображение к валидному для Minecraft PNG 64x64 RGBA.
+
+    Принимает путь, bytes или файловый объект Streamlit (PNG/JPG/WebP).
+    Minecraft принимает только настоящий PNG 64x64; JPEG с расширением .png
+    молча игнорируется.
+    """
+    import io
+    from PIL import Image
+
+    if isinstance(source, bytes):
+        data = source
+    elif hasattr(source, "read"):
+        data = source.read()
+    else:
+        data = Path(source).read_bytes()
+    img = Image.open(io.BytesIO(data)).convert("RGBA")
+    if img.size != (64, 64):
+        img = img.resize((64, 64), Image.Resampling.LANCZOS)
+    dest = config.server_dir(server_name) / "server-icon.png"
+    img.save(dest, format="PNG", optimize=True)
+    return dest
+
+
 def backup_server(server_name: str, label: str = "") -> Path:
     """Создаёт ZIP-архив каталога сервера в ./Minecraft-server/backups."""
     config.ensure_dirs()
