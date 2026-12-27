@@ -42,10 +42,15 @@
 Варианты по безопасности (от самого простого к самому «GitHub-ному»):
 
 1. **Только игра (без доступа к панели)** — просто дайте адрес `analyzing-lanka.tun.ply.gg`. Порт `8501` остаётся Private, друзьям не нужны аккаунты GitHub.
-2. **Запуск/остановка сервера по ссылке (рекомендуется)**:
-   - задайте в Codespaces переменную окружения `STREAMLIT_ACCESS_PIN` (например `mysecret123`) и перезапустите UI: `./scripts/restart.sh --ui-only`;
+2. **Друзья могут только запускать сервер (рекомендуется)**:
+   - задайте две переменные окружения в Codespaces (**Settings → Secrets and variables → Codespaces → Variables**):
+     - `STREAMLIT_ACCESS_PIN` — PIN для друзей (например `play2026`);
+     - `STREAMLIT_OWNER_PIN` — ваш PIN владельца (например `owner2026`);
+   - перезапустите Codespace (или UI: `./scripts/restart.sh --ui-only`);
+   - **один раз** откройте Streamlit и введите PIN владельца — он сохранится в cookie вашего браузера на год, дальше вы входите в полную панель **без PIN, как сейчас**;
    - во вкладке **Ports** у порта `8501` смените Visibility на **Public**;
-   - отправьте друзьям ссылку `https://congenial-journey-pjvg9659wj4626pr-8501.app.github.dev/` и PIN. Они смогут нажать **▶ Start / 🛑 Stop**, менять ОЗУ и т.д., не имея доступа к репозиторию и терминалу.
+   - отправьте друзьям ссылку `https://congenial-journey-pjvg9659wj4626pr-8501.app.github.dev/` и **гостевой PIN**: они увидят только статус и кнопку **«▶ Запустить сервер»** (без Stop, Delete, настроек, терминала и доступа к Playit.gg).
+   - при желании укажите в `Minecraft-server/serverconfig.txt` поле `"playit_address": "analyzing-lanka.tun.ply.gg"` — тогда гости увидят и адрес подключения.
 3. **Доступ через аккаунты GitHub (VS Code Live Share)**:
    - GitHub не даёт «добавить пользователя в чужой Codespace» через Collaborators: при добавлении друга как collaborator репозитория он сможет создать **свой** Codespace (со своей копией `/workspaces`, без вашего мира).
    - Чтобы друг открыл именно **ваш** Codespace со всеми файлами и миром, используйте в VS Code расширение **Live Share** → **Share** → отправить ссылку; друг входит под своим GitHub-аккаунтом (можно сделать сессию read-only).

@@ -35,6 +35,7 @@ DEFAULT_SERVERCONFIG: dict[str, Any] = {
     "server_list": [],
     "ram_mb": 0,  # 0 = определять автоматически
     "tunnel_service": "playit",
+    "playit_address": "",
     "playit_proxy": {"secretkey": ""},
     "ngrok_proxy": {"authtoken": "", "region": ""},
     "zrok_proxy": {"authtoken": ""},
@@ -206,8 +207,34 @@ def is_codespaces() -> bool:
 
 
 def access_pin() -> str:
-    """Общий PIN для доступа друзей к Streamlit (пусто = без PIN)."""
+    """PIN для друзей (режим «только запуск»). Пусто = без ограничений."""
     return os.environ.get("STREAMLIT_ACCESS_PIN", "").strip()
+
+
+def owner_pin() -> str:
+    """PIN владельца (полный доступ, запоминается cookie в браузере)."""
+    return os.environ.get("STREAMLIT_OWNER_PIN", "").strip()
+
+
+def owner_token_path() -> Path:
+    return DATA_DIR / ".owner_token"
+
+
+def ensure_owner_token() -> str:
+    """Постоянный секрет владельца для cookie (лежит рядом с данными сервера)."""
+    import secrets
+    path = owner_token_path()
+    if path.is_file():
+        token = path.read_text(encoding="utf-8").strip()
+        if token:
+            return token
+    token = secrets.token_hex(32)
+    path.write_text(token, encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return token
 
 
 def format_path(path: Path) -> str:
