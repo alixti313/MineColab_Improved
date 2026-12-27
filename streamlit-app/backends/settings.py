@@ -46,12 +46,10 @@ def current_user() -> str | None:
 
 
 def require_auth() -> tuple[str, dict]:
-    """Локальная авторизация Streamlit (без заголовков Google Colab)."""
-    user = config.load_user()
-    name = current_user()
-    if not name or name == "authtoken" or name not in user.get("user", {}):
-        st.switch_page("frontends/login.py")
-    return name, user
+    """Автоматический вход владельца в Codespaces: без регистрации и токена."""
+    name = config.ensure_owner()
+    st.session_state["username"] = name
+    return name, config.load_user()
 
 
 def starting(server_name: str) -> None:

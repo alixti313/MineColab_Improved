@@ -55,6 +55,26 @@ def ensure_dirs() -> None:
         save_json(USER, DEFAULT_USER.copy())
 
 
+def ensure_owner(username: str = "Admin") -> str:
+    """Гарантирует наличие владельца для локального доступа без логина."""
+    data = load_user()
+    users = data.setdefault("user", {})
+    for name, info in users.items():
+        if name != "authtoken" and isinstance(info, dict) and info.get("permission", {}).get("owner"):
+            return name
+    users[username] = {
+        "permission": {
+            "console": True, "software": True, "log viewing": True, "players": True,
+            "plugins/mods": True, "world": True, "server settings": True, "owner": True,
+        },
+        "user_id": [],
+        "server_in_use": "",
+    }
+    data.setdefault("choose", True)
+    save_user(data)
+    return username
+
+
 def load_json(path: Path, default: Any = None) -> Any:
     try:
         with open(path, "r", encoding="utf-8") as f:

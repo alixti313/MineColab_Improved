@@ -11,7 +11,7 @@
 | `google.colab.output`, `google.colab.files`, `ipywidgets`/`jupyter_ui_poll` | Обычный Python `input()`, локальные файлы, Jupyter Lab |
 | Жёстко заданные `-Xms8G -Xmx8G` | Выбор ОЗУ пользователем перед запуском (Streamlit, Notebook, CLI, `MINECRAFT_RAM_MB`) |
 | Плагин `playit` из apt PPA + `/etc/playit` | Официальные x86_64 бинарники `playit-cli-linux-amd64` + `playit-linux-amd64` (`playitd`) без systemd, секрет и сокет в `./Minecraft-server/playit` |
-| Colab-авторизация по `Sec-Websocket-Key` | Локальный вход в Streamlit (username + owner authtoken) |
+| Colab-авторизация по `Sec-Websocket-Key` | Автоматический вход владельца в Streamlit (без регистрации и токена) |
 | Streamlit-код с ошибками (`opem`, undefined `button`/`expander`/`divider`) | Те же страницы и меню, но исправленная и рабочая логика |
 
 Исходный интерфейс сохранён: **Streamlit-панель** (порт `8501`) и **Jupyter Notebook** `MineColabImproved.ipynb` (порт `8888`).
@@ -35,7 +35,7 @@
 | `8888` | Jupyter Lab | Private |
 | `25565` | Локальный Minecraft-порт (для проверки; игроки подключаются через Playit.gg) | — |
 
-Откройте `8501` в браузере, при первом входе зарегистрируйте владельца (**Sign up**) и **сохраните показанный owner authtoken** — он нужен для повторного входа.
+Откройте `8501` в браузере — вход в панель выполняется автоматически (регистрация и токен не требуются).
 
 ---
 

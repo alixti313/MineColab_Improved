@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -313,13 +314,13 @@ def start_server(server_name: str, ram_mb: int | None = None, start_tunnel: bool
 
     if _has_screen():
         session = screen_session(server_name)
-        # screen -dmS <session> -L -Logfile <log> bash -c 'echo $$ > pid; exec ...'
-        wrapper = f"echo $$ > {pid_path!s} && exec {args}"
+        # screen -dmS <session> -L -Logfile <log> bash -c 'cd <server>; echo $$ > pid; exec ...'
+        wrapper = f"cd {shlex.quote(str(sdir))} && echo $$ > {shlex.quote(str(pid_path))} && exec {args}"
         cmd = [
             "screen", "-dmS", session, "-L", "-Logfile", str(log_path),
             "bash", "-c", wrapper,
         ]
-        subprocess.run(cmd, check=True)
+        subprocess.run(cmd, check=True, cwd=str(sdir))
         deadline = time.time() + 15
         while time.time() < deadline and not pid_path.is_file():
             time.sleep(0.2)

@@ -6,9 +6,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import streamlit as st
-from core.config import ensure_dirs, load_serverconfig
+from core.config import ensure_dirs, ensure_owner, load_serverconfig
 
 ensure_dirs()
+owner = ensure_owner()
 serverconfig = load_serverconfig()
 
 st.set_page_config(
@@ -18,7 +19,6 @@ st.set_page_config(
 )
 
 pg = st.navigation([
-    st.Page("frontends/login.py", title="Login"),
     st.Page("frontends/choose_server.py", title="Servers"),
     st.Page("frontends/main_page.py", title="Control"),
     st.Page("frontends/create_page_1.py", title="Create"),
@@ -26,9 +26,9 @@ pg = st.navigation([
 
 st.session_state.setdefault("Starting", {})
 st.session_state.setdefault("ip", {})
+st.session_state["username"] = owner
 for server in serverconfig["server_list"]:
     st.session_state["Starting"].setdefault(server, ["▶ Start", False])
     st.session_state["ip"].setdefault(server, "___ Run Your Server ___")
-st.session_state.setdefault("username", None)
 
 pg.run()

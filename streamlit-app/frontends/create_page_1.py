@@ -43,9 +43,8 @@ with col1:
             except Exception as exc:
                 ERROR(f"Не удалось создать сервер: {exc}")
 with col2:
-    if st.button("Exit to login page", use_container_width=True):
-        st.session_state["username"] = None
-        st.switch_page("frontends/login.py")
+    if st.button("Exit to servers", use_container_width=True):
+        st.switch_page("frontends/choose_server.py")
 with col3:
     if st.button("Exit to main page", use_container_width=True):
         if drive_dir:
