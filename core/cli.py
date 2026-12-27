@@ -203,11 +203,19 @@ def cmd_status(_args: argparse.Namespace) -> None:
 
 
 def cmd_wake(args: argparse.Namespace) -> None:
-    """Быстрый запуск после выхода Codespace из спящего режима."""
+    """Быстрый неинтерактивный запуск после выхода Codespace из спящего режима."""
     config.ensure_dirs()
     cmd_ui(args)
-    if args.with_server:
-        cmd_start_server(args)
+    if not args.with_server:
+        return
+    names = [args.server] if args.server else server.list_servers()
+    for name in names:
+        ram = args.ram if args.ram is not None else config.get_ram_mb(name)
+        try:
+            res = server.start_server(name, ram_mb=ram, start_tunnel=True)
+            print(f"[ WAKE ] {name}: {res}")
+        except Exception as exc:
+            print(f"[ WAKE ] Ошибка запуска {name}: {exc}", file=sys.stderr)
 
 
 def cmd_backup(args: argparse.Namespace) -> None:
