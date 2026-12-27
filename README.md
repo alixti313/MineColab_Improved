@@ -23,7 +23,7 @@
 1. Откройте эту ветку (`codespaces`) на GitHub → **Code → Codespaces → Create codespace on codespaces**.
 2. Рекомендуемый тип машины: **4-core / 8 GB RAM** или больше (2-core / 4 GB хватит только для небольшого ванильного сервера с 1–2 ГБ heap).
 3. При создании автоматически выполнится `.devcontainer/setup.sh`:
-   - установит `openjdk-8/17/21-jre-headless` (стандартные x86_64), `screen`, Python-зависимости;
+   - установит `openjdk-8/17/21-jre-headless` и Temurin JRE 25 (стандартные x86_64), `screen`, Python-зависимости;
    - создаст `./Minecraft-server` и скачает `playit-cli` / `playitd`;
    - запустит Streamlit и Jupyter в фоне (`postStartCommand` повторяет запуск UI при каждом старте Codespace).
 
@@ -120,7 +120,7 @@ python3 -m core.cli console MyServer              # подключиться к 
 
 ## 6. Устранение неполадок
 
-- **Сервер не стартует / «UnsupportedClassVersionError»**: ядро автоматически ставит нужную Java (8 для ≤1.16, 17 для 1.17–1.20.4, 21 для 1.20.5+). Проверьте `python3 -m core.cli status`.
+- **Сервер не стартует / «UnsupportedClassVersionError»**: ядро автоматически ставит нужную Java (8 для ≤1.16, 17 для 1.17–1.20.4, 21 для 1.20.5–1.21.x, 25 / Temurin JRE x86_64 для 26.x+). Проверьте `python3 -m core.cli status`.
 - **playit не подключается**: `./scripts/playit.sh status` и `./scripts/playit.sh logs`; убедитесь, что агент подтверждён в браузере и туннель в дашборде указывает на `127.0.0.1:25565`.
 - **Не виден порт 8501/8888**: проверьте вкладку **Ports** в Codespaces (Forwarded Address) и оставьте Visibility = Private.
 - **Игроки не видят сервер**: сервер должен быть запущен (`Online` в Streamlit) одновременно с `playitd`.

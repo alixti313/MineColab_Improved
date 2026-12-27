@@ -16,8 +16,9 @@ echo "[ SETUP ] Установка Python-зависимостей ..."
 python3 -m pip install --quiet --upgrade pip
 python3 -m pip install --quiet -r requirements.txt
 
-echo "[ SETUP ] Подготовка ./Minecraft-server и playit-cli (x86_64) ..."
+echo "[ SETUP ] Подготовка ./Minecraft-server, playit-cli и Java 25 (x86_64) ..."
 python3 -m core.cli setup
+python3 -c "from core.java import java_binary; print('[ JAVA ]', java_binary(25))"
 
 echo "[ SETUP ] Запуск Streamlit (8501) и Jupyter (8888) ..."
 python3 -m core.cli ui
