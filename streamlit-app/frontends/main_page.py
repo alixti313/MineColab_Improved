@@ -357,7 +357,8 @@ def main():
                     with col1:
                         Slots = st.slider("Slots", 0, 100, int(_prop(sp, "max-players", "20")), 1)
                         Whitelist = st.checkbox("Whitelist", value=booleen(_prop(sp, "white-list", "false")))
-                        Cracked = st.checkbox("Cracked", value=booleen(_prop(sp, "online-mode", "true")))
+                        Cracked = st.checkbox("Cracked", value=not booleen(_prop(sp, "online-mode", "true")),
+                                              help="Cracked = офлайн-режим: online-mode=false в server.properties")
                         Fly = st.toggle("Fly", value=booleen(_prop(sp, "allow-flight", "false")))
                         Monsters = st.toggle("Monsters", value=booleen(_prop(sp, "spawn-monsters", "true")))
                     with col2:

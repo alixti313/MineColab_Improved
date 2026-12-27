@@ -212,7 +212,7 @@ def Server_Properties(server_properties, server_name: str, Slots, Gamemode, Diff
         "pvp": PVP, "enable-command-block": Command_block, "allow-flight": Fly,
         "spawn-animals": Animals, "spawn-monsters": Monsters, "white-list": Whitelist,
         "spawn-npcs": Villagers, "allow-nether": Nether,
-        "force-gamemode": Force_gamemode, "online-mode": Cracked,
+        "force-gamemode": Force_gamemode, "online-mode": "false" if Cracked else "true",
         "require-resource-pack": Resource_pack_required,
     }.items():
         props[key] = str(value).lower()
